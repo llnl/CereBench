@@ -16,3 +16,32 @@ cerebras-env/host-toolchain-generic/
 sim_stats.json
 simconfig.json
 __pycache__
+
+# generated stuffs from tungsten/paint/milink/simfabric build
+.build-config
+.build-linked
+.coords-stamp
+.paint-stamp
+.dotprod-input
+.gemv-input
+.input-parts
+*.obj
+*.img
+*.map
+*.note
+*.entry
+*.ps
+*.elf
+*.elf-core
+*.core
+*-listing.json
+*-region.json
+*.bin
+bundle.json
+gemv_input/
+out_timing_sim/
+out_hw/
+
+# run outputs
+timings-*.csv
+perf.data

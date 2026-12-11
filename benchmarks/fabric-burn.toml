@@ -1,0 +1,52 @@
+# fabric-burn: every PE exchanges with its 4 neighbours flat out
+# sizes match the smoke tests in legacy/run_experiments.py
+
+name = "fabric-burn"
+layer = "micro"
+summary = "every PE exchanges with its 4 neighbours flat out"
+tag = ["W", "H", "NITER"]
+
+[spec]
+work = "each interior PE does NITER 4-way neighbour exchanges (4 sends, 4 receives); region is (W+2) x (H+2)"
+check = "verify.py recomputes the expected per-PE result on the host"
+measures = "per-PE cycles between timer stamps; summary has mean, cv and max over PEs"
+
+[source]
+dir = "fabric-burn"
+
+[params]
+W = 8
+H = 8
+NITER = 64
+WARMUP = 8
+
+[sizes.quick]
+W = 8
+H = 8
+NITER = 64
+WARMUP = 8
+
+[sizes.full]
+W = 64
+H = 64
+NITER = 512
+WARMUP = 64
+
+[sizes.full.sim]
+SIM_CYCLES = 1000000
+
+[sizes.full.hw]
+W = 128
+H = 128
+
+[sim]
+build = ["make force-rebuild"]
+steps = ["make test MODE=sim {make_vars}"]
+outputs = ["timings-sim*.csv", "out-sim-result.bin", "fabric-burn-sim*.log"]
+summary = { file = "timings-sim.csv", key = "duration", values = ["mean_cycles", "cv", "max_cycles"] }
+
+[hw]
+build = ["make force-rebuild"]
+steps = ["make test MODE=wse {make_vars} WSE_JOB={job} WSE_SERVER={server}"]
+outputs = ["timings-wse*.csv", "out-wse-result.bin", "out_hw/*.bin"]
+summary = { file = "timings-wse.csv", key = "duration", values = ["mean_cycles", "cv", "max_cycles"] }

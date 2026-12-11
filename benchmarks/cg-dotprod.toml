@@ -1,0 +1,74 @@
+# cg-dotprod: one CG iteration's dot product plus its AllReduce
+#
+# the src/cg-dotprod Makefile builds out of tree, so steps run in the
+# source dir and point BUILD_DIR at the fresh build directory
+
+name = "cg-dotprod"
+layer = "kernel"
+summary = "B dot products of length K per PE, then an AllReduce (CG's reduction)"
+tag = ["VARIANT", "W", "H", "K", "B"]
+
+[spec]
+work = "every PE computes B partial dot products of length K, then the grid AllReduces them; the root folds the B lane totals to one scalar and broadcasts it"
+check = "verify_dotprod.py compares the result with the host dot product"
+measures = "dotprod_total (first PE start to last PE done) and its parts"
+variants = "chain, two_phase (unfused); partial_fusion_chain, partial_fusion_two_phase (wrong for K > 1)"
+
+[source]
+dir = "cg-dotprod"
+stage = "in-place"
+
+[params]
+VARIANT = "chain"
+W = 16
+H = 16
+K = 1
+B = 4
+ARCH = "sdr"
+WAIT_ALPHA = 1
+INPUT_MODE = "pattern"
+INPUT_SEED = 1
+CLOCK_MHZ = 850
+
+[derived]
+M = "B"
+N = "W * H * K"
+SX = "round_sqrt(W)"
+SY = "round_sqrt(H)"
+
+[[skip]]
+# matrix[B,K] and xvec[B,K] in fp32 have to fit next to code and buffers
+if = "2 * B * K * 4 > 40960"
+reason = "2*B*K floats = {B}*{K}*8 bytes per PE, over the 40 KB SRAM budget"
+
+[sizes.quick]
+W = 16
+H = 16
+K = 1
+B = 4
+
+[sizes.full]
+W = 512
+H = 512
+K = 1
+B = 1
+
+[sizes.full.sim]
+# a 512 x 512 simulation takes far too long; this is the K-sweep grid
+W = 32
+H = 32
+
+[sim]
+# same cycle cap the K sweep used
+derived = { SIM_CYCLES = "200000 + 16 * B * K + 400 * (W + H) * B" }
+steps = ["make VARIANT={VARIANT} BUILD_DIR={work} test MODE=sim {make_vars}"]
+outputs = ["timings-sim.csv", "timings-sim-per-pe.csv", "timings-sim-extrema.csv",
+           "sim_stats.json", "xy-two-phase-allreduce-sim-err.log"]
+summary = { file = "timings-sim.csv", key = "metric", values = ["cycles"] }
+
+[hw]
+build = ["make VARIANT={VARIANT} BUILD_DIR={work} build-run {make_vars}"]
+queue = "make VARIANT={VARIANT} BUILD_DIR={work} wse-queue {make_vars} WSE_JOB={job} WSE_SERVER={server} WSE_LIFETIME={lifetime} WSE_WIDTH={W} WSE_HEIGHT={H}"
+steps = ["cd {work} && JOB={job} WSE_SERVER={server} MAP=xy-two-phase-allreduce.map IMAGE=xy-two-phase-allreduce-run.img W={W} H={H} B={B} M={M} N={N} K={K} SX={SX} SY={SY} RUNS={runs} CLOCK_MHZ={CLOCK_MHZ} WAIT_ALPHA={WAIT_ALPHA} OUT={out} bash run_timings.sh"]
+outputs = ["hardware_runs/**/*"]
+summary = { file = "hardware_runs/results.csv", format = "trials", values = ["start_spread", "compute_x1_fused", "remaining_reduction", "total"] }

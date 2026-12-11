@@ -1,0 +1,49 @@
+# address-map: reads the decoded SDR config address map back from every PE
+# the default set is the read-only "safe" one; the simulator presets read
+# every range simfabric allows (SET=all)
+
+name = "address-map"
+layer = "probe"
+summary = "every PE reads the config ranges of the decoded SDR address map, twice"
+tag = ["W", "H", "SET"]
+
+[spec]
+work = "each PE reads the ranges in SET (safe, named or all) from sdr-addr-map.txt, spins SPIN iterations and reads them again; the only write starts the timer"
+check = "every PE finishes, the timer moves between the reads, FAB_COL_ID and FAB_ROW_ID step one per PE in x and y"
+measures = "registers-*.csv: per word, the value on PE (0,0), how many PEs differ, whether it follows x or y, and whether it changed between the reads"
+
+[source]
+dir = "address-map"
+
+[params]
+W = 4
+H = 4
+SET = "safe"
+SPIN = 64
+
+[sizes.quick]
+W = 4
+H = 4
+
+[sizes.quick.sim]
+SET = "all"
+
+[sizes.full]
+W = 32
+H = 32
+
+[sizes.full.sim]
+SET = "all"
+SIM_CYCLES = 400000
+
+[sim]
+build = ["make force-rebuild"]
+steps = ["make test MODE=sim {make_vars}"]
+outputs = ["registers-sim.csv", "checks-sim.csv", "layout.csv", "probe.w", "address-map-sim*.log"]
+summary = { format = "regex", patterns = { words = 'words=(\d+)', same = 'same=(\d+)', per_pe = 'per_pe=(\d+)', changed = 'changed=(\d+)', checks_passed = 'checks passed=(\d+)', checks_failed = 'failed=(\d+)' } }
+
+[hw]
+build = ["make force-rebuild"]
+steps = ["make test MODE=wse {make_vars} WSE_JOB={job} WSE_SERVER={server}"]
+outputs = ["registers-wse.csv", "checks-wse.csv", "layout.csv", "probe.w", "out_hw/*/*"]
+summary = { format = "regex", patterns = { words = 'words=(\d+)', same = 'same=(\d+)', per_pe = 'per_pe=(\d+)', changed = 'changed=(\d+)', checks_passed = 'checks passed=(\d+)', checks_failed = 'failed=(\d+)' } }

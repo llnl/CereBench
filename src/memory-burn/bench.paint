@@ -1,0 +1,7 @@
+(* memory-burn: every PE in a W x H region runs the same SRAM
+ * bank-streaming kernel. No colors, no communication -- only the
+ * per-PE memory system is stressed. *)
+
+let grid = rect(0 0 W H)
+grid : code('burn [L:L ITER:ITER WARMUP:WARMUP])
+grid : name('grid)

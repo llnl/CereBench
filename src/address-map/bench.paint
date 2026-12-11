@@ -1,0 +1,6 @@
+(* address-map: every PE of a W x H region runs the generated probe kernel.
+ * No colors, no traffic: each PE only reads its own config space *)
+
+let grid = rect(0 0 W H)
+grid : code('probe [SPIN:SPIN])
+grid : name('grid)

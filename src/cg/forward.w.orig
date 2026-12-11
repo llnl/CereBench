@@ -1,0 +1,4 @@
+sp socket v;
+sp socket rx;
+
+∀i in [0,∞) v[] ← v[] + rx[];

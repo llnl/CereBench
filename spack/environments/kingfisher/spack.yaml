@@ -1,0 +1,26 @@
+# cerebench on Kingfisher
+#
+#   spack env activate spack/environments/kingfisher
+#   spack install
+#   cerebench doctor
+#
+# develop builds the checkout this file sits in, so local edits are what
+# gets installed; drop the develop block to build from git instead
+spack:
+  specs:
+  - cerebench@main
+  view: true
+  concretizer:
+    unify: true
+  repos:
+    cerebench: ../../spack_repo/cerebench
+  develop:
+    cerebench:
+      spec: cerebench@=main
+      path: ../../..
+  packages:
+    cerebras-toolchain:
+      buildable: false
+      externals:
+      - spec: cerebras-toolchain@=site
+        prefix: /projects/cerebras/sysroot-zen4

@@ -1,0 +1,39 @@
+# ping-pong: round trips between two PEs across a row of relays
+
+name = "ping-pong"
+layer = "micro"
+summary = "round trips between two PEs over DIST relay PEs"
+tag = ["DIST", "NUM_MSGS", "tensor_size"]
+
+[spec]
+work = "the west PE sends NUM_MSGS messages of tensor_size words east across DIST relay PEs; each one is echoed back"
+check = "the returned data must match what was sent"
+measures = "round-trip time vs distance and message size"
+
+[source]
+dir = "ping-pong"
+
+[params]
+tensor_size = 1
+DIST = 0
+NUM_MSGS = 1
+
+[sizes.quick]
+tensor_size = 1
+DIST = 0
+NUM_MSGS = 1
+
+[sizes.full]
+tensor_size = 64
+DIST = 0
+NUM_MSGS = 8
+
+[sim]
+build = ["make clean"]
+steps = ["make test MODE=sim {make_vars}"]
+outputs = ["out-sim.bin", "*.log"]
+
+[hw]
+build = ["make clean"]
+steps = ["make test MODE=wse {make_vars} WSE_JOB={job} WSE_SERVER={server}"]
+outputs = ["out-wse.bin", "*.log"]

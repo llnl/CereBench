@@ -1,0 +1,35 @@
+# cg: the Cerebras Tungsten CG example, ported (simulator only for now)
+
+name = "cg"
+layer = "mini-app"
+summary = "full CG on a 9-point stencil, fully fused chain reduction"
+tag = ["W", "H", "N"]
+
+[spec]
+work = "(W-2) x (H-2) PEs each own an 8 x 8 tile; N-1 CG iterations with two fused whole-fabric reductions each"
+check = "verify_cg.py runs the same fp32 CG in numpy and compares x and r"
+measures = "total cycles and cycles per iteration"
+hardware = "no wse path yet: run.sh only drives simfabric"
+
+[source]
+dir = "cg"
+
+[params]
+W = 6
+H = 6
+N = 30
+
+[sizes.quick]
+W = 6
+H = 6
+N = 30
+
+[sizes.full]
+W = 10
+H = 10
+N = 30
+
+[sim]
+steps = ["bash run.sh {W} {H} {N}"]
+outputs = ["sim.log", "x_out.bin", "r_out.bin"]
+summary = { format = "regex", patterns = { cycles = "^cycles=(\\d+)", x_max_rel_err = "x: max rel err (\\S+)", result = "^(PASS|FAIL)$" } }

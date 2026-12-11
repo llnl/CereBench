@@ -1,26 +1,13 @@
+# latency-heatmap: the controller PE at (CX, CY) pings NPROBE target PEs in
+# a W x H grid and each target echoes; the round trips make a latency map
+#
+# paint / link / simfabric / csclient plumbing comes from ../common/toolchain.mk
+SHELL := /bin/bash
+
 BENCH_NAME := latency-test
 BENCH_SRC  := $(BENCH_NAME).paint
 
-BENCH_OBJ      := $(BENCH_NAME).obj
-BENCH_IMG      := $(BENCH_NAME).img
-BENCH_IMG_RUN  := $(BENCH_NAME)-run.img
-BENCH_MAP      := $(BENCH_NAME).map
-BENCH_NOTE     := $(BENCH_NAME).note
-BENCH_ENTRY    := $(BENCH_NAME).entry
-BENCH_PS       := $(BENCH_NAME).ps
-BENCH_REGION   := $(BENCH_NAME)-region.json
-BENCH_LISTING  := $(BENCH_NAME)-listing.json
-
-BENCH_ELF      := $(BENCH_NAME).elf
-BENCH_ELF_CORE := $(BENCH_NAME).elf-core
-BENCH_CORE     := $(BENCH_NAME).core
-
-PAINT_STAMP    := .paint-stamp
 TARGETS_STAMP  := .targets-stamp
-LINK_STAMP     := .build-linked
-
-MODE ?= sim
-ARCH ?= sdr
 
 # benchmark geometry / controller placement
 W ?= 10
@@ -53,7 +40,18 @@ DX ?= 1
 DY ?= 1
 
 SIM_CYCLES ?= 50000
-SIM_JSON ?= 0
+
+WSE_JOB_PREFIX := $(BENCH_NAME)-run
+WSE_ORIGIN   ?= 100 100
+WSE_RUN_WAIT := 30
+WSE_RUN_MESSAGE =
+
+CONFIG_VARS := W H CX CY NPROBE NWARMUP SCAN_MODE X0 Y0 DX DY
+PAINT_SETS := W H CX CY NPROBE NWARMUP
+
+.DEFAULT_GOAL := all
+
+include $(or $(CEREBENCH_COMMON),$(abspath $(dir $(realpath $(firstword $(MAKEFILE_LIST))))../common))/toolchain.mk
 
 # default fetch symbol, useful for quick sanity checks
 FETCH_SYMBOL ?= center.done
@@ -61,28 +59,11 @@ FETCH_SYMBOL ?= center.done
 TARGETS_X ?= targets_x.bin
 TARGETS_Y ?= targets_y.bin
 
-WSE_JOB      ?= $(BENCH_NAME)-run-$(shell date +%Y%m%d_%H%M%S)
-WSE_SERVER   ?= http://localhost:8080
-WSE_WAFER    ?= xs20863
-WSE_WIDTH    ?= $(W)
-WSE_HEIGHT   ?= $(H)
-WSE_LIFETIME ?= 1000
-
-# empty by default: host-toolchain binaries (paint, milink, simfabric,
-# ...) run natively inside the cerebras-env nix shell. Set
-# CONTAINER_BIN=singularity (with SIF/TOOLS_BIND) to reproduce the old
-# kingfisher-cluster container path
-CONTAINER_BIN ?=
-SIF ?= /projects/cerebras/cs_sdk-1.3.0/cbcore_sdk-1.3.0.sif
-TOOLS_BIND ?= /projects/cerebras/sandbox/sysroot-zen4:/tools
-
-SIM_ENV = --bind $(TOOLS_BIND) --env GITTOP=/tools --env PREPEND_PATH=/tools/bin
-
 MAP_SYMS := $(shell awk '/^[A-Za-z0-9_.-]+[[:space:]]+\[/ { print $$1 }' $(BENCH_MAP) 2>/dev/null | sed 's/[[:space:]]*$$//' | sort -u)
 CENTER_SYMS := $(shell awk '/^center\./ { print $$1 }' $(BENCH_MAP) 2>/dev/null | sort -u)
 
-.PHONY: all help build build-run targets load-targets sim wse wse-run \
-        wse-queue wse-program wse-exec test clean force-rebuild print-config \
+.PHONY: all help check-config build build-run targets load-targets sim wse \
+        wse-run wse-queue wse-program wse-exec test clean force-rebuild print-config \
         show-symbols show-center-target-shape extract-all extract-all-text-img \
         extract-all-text-sim extract-center extract-center-text-img \
         extract-center-text-sim fetch-start fetch-stop fetch-replies \
@@ -150,9 +131,12 @@ print-config:
 	@echo "WSE_JOB=$(WSE_JOB)"
 	@echo "WSE_SERVER=$(WSE_SERVER)"
 
-build: $(BENCH_IMG)
-
-build-run: $(BENCH_IMG_RUN)
+check-config:
+	@test "$(W)" -ge 1 || { echo "W must be positive"; exit 1; }
+	@test "$(H)" -ge 1 || { echo "H must be positive"; exit 1; }
+	@test "$(CX)" -lt "$(W)" || { echo "CX must be inside the grid"; exit 1; }
+	@test "$(CY)" -lt "$(H)" || { echo "CY must be inside the grid"; exit 1; }
+	@test "$(NPROBE)" -ge 1 || { echo "NPROBE must be positive"; exit 1; }
 
 targets: $(TARGETS_X) $(TARGETS_Y)
 
@@ -173,51 +157,18 @@ test/wse: out-wse.bin
 	@echo "WSE run complete: out-wse.bin"
 
 force-rebuild:
-	rm -f $(PAINT_STAMP) $(TARGETS_STAMP) $(LINK_STAMP) \
+	rm -f $(CONFIG_STAMP) $(PAINT_STAMP) $(TARGETS_STAMP) $(LINK_STAMP) \
 	      $(BENCH_OBJ) $(BENCH_IMG) $(BENCH_IMG_RUN) $(BENCH_MAP) $(BENCH_NOTE) \
 	      $(BENCH_ENTRY) $(BENCH_PS) $(BENCH_REGION) $(BENCH_LISTING) \
 	      $(BENCH_ELF) $(BENCH_ELF_CORE) $(BENCH_CORE) \
 	      bundle.json out-wse.bin result.zip rtt.csv \
 	      $(TARGETS_X) $(TARGETS_Y)
 
-
-show-symbols: $(BENCH_MAP)
-	@echo "Symbols in $(BENCH_MAP):"
-	@awk '/^[A-Za-z0-9_.-]+[[:space:]]+\[/ { print $$1 }' $(BENCH_MAP) | sort -u
-
 show-center-target-shape: $(BENCH_MAP)
 	@grep "center.target_x" $(BENCH_MAP) || true
 	@grep "center.target_y" $(BENCH_MAP) || true
 
-$(PAINT_STAMP): $(BENCH_SRC) $(wildcard *.w)
-	rm -f $(BENCH_OBJ) $(BENCH_MAP) $(BENCH_NOTE) $(BENCH_ENTRY) $(BENCH_PS) $(BENCH_REGION) $(BENCH_LISTING)
-	paint \
-		arch=$(ARCH) \
-		source=$(BENCH_SRC) \
-		image=$(BENCH_OBJ) \
-		map=$(BENCH_MAP) \
-		note=$(BENCH_NOTE) \
-		entrymap=$(BENCH_ENTRY) \
-		ps=$(BENCH_PS) \
-		regiondump=$(BENCH_REGION) \
-		set W=$(W) \
-		set H=$(H) \
-		set CX=$(CX) \
-		set CY=$(CY) \
-		set NPROBE=$(NPROBE) \
-		set NWARMUP=$(NWARMUP) \
-		annotate listing=$(BENCH_LISTING)
-	touch $@
-
-$(BENCH_OBJ): $(PAINT_STAMP)
-$(BENCH_MAP): $(PAINT_STAMP)
-$(BENCH_NOTE): $(PAINT_STAMP)
-$(BENCH_ENTRY): $(PAINT_STAMP)
-$(BENCH_PS): $(PAINT_STAMP)
-$(BENCH_REGION): $(PAINT_STAMP)
-$(BENCH_LISTING): $(PAINT_STAMP)
-
-$(TARGETS_STAMP): targets.py
+$(TARGETS_STAMP): targets.py $(CONFIG_STAMP)
 	rm -f $(TARGETS_X) $(TARGETS_Y)
 	python3 targets.py \
 		--mode $(SCAN_MODE) \
@@ -235,69 +186,17 @@ $(TARGETS_STAMP): targets.py
 $(TARGETS_X): $(TARGETS_STAMP)
 $(TARGETS_Y): $(TARGETS_STAMP)
 
-$(LINK_STAMP): $(BENCH_OBJ) $(BENCH_MAP) $(BENCH_NOTE)
-	milink image=$(BENCH_OBJ) out=$(BENCH_OBJ) map=$(BENCH_MAP) note=$(BENCH_NOTE)
-	weight image=$(BENCH_OBJ) map=$(BENCH_MAP) note=$(BENCH_NOTE)
-	touch $@
-
-$(BENCH_IMG): $(LINK_STAMP)
-	cp $(BENCH_OBJ) $(BENCH_IMG)
-
 $(BENCH_IMG_RUN): $(BENCH_IMG) $(BENCH_MAP) $(TARGETS_X) $(TARGETS_Y)
 	cp $(BENCH_IMG) $(BENCH_IMG_RUN)
 	miset image=$(BENCH_IMG_RUN) out=$(BENCH_IMG_RUN) map=$(BENCH_MAP) symbol=center.target_x order="n" data=$(TARGETS_X)
 	miset image=$(BENCH_IMG_RUN) out=$(BENCH_IMG_RUN) map=$(BENCH_MAP) symbol=center.target_y order="n" data=$(TARGETS_Y)
 
-$(BENCH_ELF): $(BENCH_IMG_RUN)
-	mielf image=$(BENCH_IMG_RUN) elf=$(BENCH_ELF)
-
-$(BENCH_ELF_CORE): $(BENCH_ELF)
-	$(if $(CONTAINER_BIN),$(CONTAINER_BIN) exec $(SIM_ENV) $(SIF),) simfabric \
-		elf=$(BENCH_ELF) \
-		core=$(BENCH_ELF_CORE) \
-		json=$(SIM_JSON) \
-		cycles=$(SIM_CYCLES) \
-		> $(BENCH_NAME)-sim.log 2> $(BENCH_NAME)-sim-err.log
-
-$(BENCH_CORE): $(BENCH_ELF_CORE)
-	elfmi image=$(BENCH_CORE) elf=$(BENCH_ELF_CORE)
-
-bundle.json:
-	printf '{\n' > $@
-	printf '  "lifetime": %s,\n' "$(WSE_LIFETIME)" >> $@
-	printf '  "regions": {\n' >> $@
-	printf '    "main_compute": {\n' >> $@
-	printf '      "wafer": "%s",\n' "$(WSE_WAFER)" >> $@
-	printf '      "width": %s,\n' "$(WSE_WIDTH)" >> $@
-	printf '      "height": %s,\n' "$(WSE_HEIGHT)" >> $@
-	printf '      "padding": 0,\n' >> $@
-	printf '      "x": 100,\n' >> $@
-	printf '      "y": 100\n' >> $@
-	printf '    }\n' >> $@
-	printf '  }\n' >> $@
-	printf '}\n' >> $@
-
-WSE_WAIT_SECONDS ?= 10
-
-wse-queue: bundle.json
-	sleep 2
-	CSRTSERV=$(WSE_SERVER) csclient bundle -bn $(WSE_JOB) --queue bundle.json -v verbose
-	tail /tmp/csrt_events.log
-
-wse-program: $(BENCH_IMG_RUN) $(BENCH_MAP) wse-queue
-	sleep 2
-	CSRTSERV=$(WSE_SERVER) csclient job -bn $(WSE_JOB) -r main_compute wipe
-	sleep 2
-	CSRTSERV=$(WSE_SERVER) csclient job -bn $(WSE_JOB) -r main_compute program=$(BENCH_IMG_RUN)
-
-wse-exec: wse-program
-	sleep 2
-	CSRTSERV=$(WSE_SERVER) csclient job -bn $(WSE_JOB) -r main_compute run wait=30
-	mkdir -p out_hw
-
-wse-run: wse-exec
-
-out-wse.bin: wse-run
+# the run itself is wse-run from toolchain.mk; out-wse.bin is FETCH_SYMBOL
+# out of the fetched symbols
+out-wse.bin: wse-run $(BENCH_MAP)
+	$(MAKE) --no-print-directory fetch-wse-symbols \
+		WSE_JOB="$(WSE_JOB)" \
+		WSE_SERVER="$(WSE_SERVER)"
 	@f=$$(find out_hw -maxdepth 1 -type f \( -name '$(FETCH_SYMBOL)' -o -name '$(FETCH_SYMBOL).bin' -o -name '*_$(FETCH_SYMBOL).bin' \) | head -n 1); \
 	if [ -n "$$f" ]; then \
 		echo "Using fetched file: $$f"; \

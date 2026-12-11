@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# run cerebench straight from this checkout, no install needed
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
+export CEREBENCH_ROOT="${CEREBENCH_ROOT:-$here}"
+exec python3 -m cerebench "$@"

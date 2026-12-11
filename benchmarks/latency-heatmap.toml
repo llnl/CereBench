@@ -1,0 +1,48 @@
+# latency-heatmap: round-trip time from one PE to every other PE
+
+name = "latency-heatmap"
+layer = "micro"
+summary = "round-trip time from a centre PE to probe PEs across the grid"
+tag = ["W", "H", "CX", "CY", "NPROBE"]
+
+[spec]
+work = "the controller PE at (CX, CY) pings NPROBE target PEs in a W x H grid; each target echoes"
+check = "every probe must come back"
+measures = "per-target round-trip cycles (rtt.csv), a latency map of the region"
+
+[source]
+dir = "latency-heatmap"
+
+[params]
+W = 10
+H = 10
+CX = 5
+CY = 5
+NPROBE = 16
+
+[sizes.quick]
+W = 10
+H = 10
+CX = 5
+CY = 5
+NPROBE = 16
+
+[sizes.full]
+W = 100
+H = 100
+CX = 50
+CY = 50
+NPROBE = 16
+
+[sim]
+build = ["make force-rebuild"]
+steps = ["make test MODE=sim {make_vars}", "make csv {make_vars}"]
+outputs = ["rtt.csv", "*.log"]
+
+[hw]
+build = ["make force-rebuild"]
+steps = [
+    "make test MODE=wse {make_vars} WSE_JOB={job} WSE_SERVER={server}",
+    "make csv-wse {make_vars} WSE_JOB={job} WSE_SERVER={server}",
+]
+outputs = ["rtt.csv", "*.log"]

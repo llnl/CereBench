@@ -1,0 +1,60 @@
+# allreduce: the standalone AllReduce, inputs ready, every PE starting together
+#
+# the src/allreduce Makefile builds out of tree (VARIANT picks the kernels),
+# so steps run in the source dir and point BUILD_DIR at the fresh build dir
+
+name = "allreduce"
+layer = "collective"
+summary = "standalone AllReduce of B values per PE (chain or XY two-phase)"
+tag = ["VARIANT", "W", "H", "B"]
+
+[spec]
+work = "every PE starts with B values; the grid sums them lane by lane (chain: rows then column 0; two_phase: groups of SX/SY, then group leaders); the root folds the B lane totals to one scalar and broadcasts it"
+check = "verify.py compares the result with the host sum"
+measures = "global_cycles: earliest aligned PE start to latest aligned PE end"
+variants = "chain, two_phase"
+
+[source]
+dir = "allreduce"
+stage = "in-place"
+
+[params]
+VARIANT = "two_phase"
+W = 8
+H = 8
+B = 32
+ARCH = "sdr"
+WAIT_ALPHA = 1
+INPUT_MODE = "pattern"
+INPUT_SEED = 1
+CLOCK_MHZ = 850
+
+[derived]
+SX = "round_sqrt(W)"
+SY = "round_sqrt(H)"
+
+[sizes.quick]
+W = 8
+H = 8
+B = 32
+
+[sizes.full]
+W = 512
+H = 512
+B = 1
+
+[sizes.full.sim]
+W = 32
+H = 32
+
+[sim]
+steps = ["make VARIANT={VARIANT} BUILD_DIR={work} test MODE=sim {make_vars}",
+         "make VARIANT={VARIANT} BUILD_DIR={work} csv-sim {make_vars}"]
+outputs = ["results-sim.csv", "*-sim*.log"]
+
+[hw]
+build = ["make VARIANT={VARIANT} BUILD_DIR={work} build-run {make_vars}"]
+queue = "make VARIANT={VARIANT} BUILD_DIR={work} wse-queue {make_vars} WSE_JOB={job} WSE_SERVER={server} WSE_LIFETIME={lifetime} WSE_WIDTH={W} WSE_HEIGHT={H}"
+steps = ["cd {work} && JOB={job} WSE_SERVER={server} MAP=xy-two-phase-allreduce.map IMAGE=xy-two-phase-allreduce-run.img W={W} H={H} B={B} SX={SX} SY={SY} RUNS={runs} CLOCK_MHZ={CLOCK_MHZ} OUT={out} bash run_5_timings.sh"]
+outputs = ["hardware_runs/**/*"]
+summary = { file = "hardware_runs/results.csv", format = "trials", values = ["global_cycles"] }

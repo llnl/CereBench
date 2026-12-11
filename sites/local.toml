@@ -1,0 +1,19 @@
+# workstation with the cerebras-env nix flake: simulator only
+#
+# cerebench re-runs itself inside the flake's shell for commands that need
+# the toolchain, so there's nothing to enter by hand. {command} is the
+# cerebench command, already quoted for the shell.
+
+name = "local"
+description = "workstation, cerebras-env nix flake (SDK 2.10 simfabric)"
+hostnames = ["desktop"]
+default_target = "sim"
+enter = "cd ~/Documents/cerebench_private && export CEREBRAS_ENV=$PWD/cerebras-env && nix run ./cerebras-env -- -c {command}"
+
+[sim]
+# the flake puts paint, simfabric and friends on PATH natively
+make_vars = { CONTAINER_BIN = "" }
+
+[hw]
+available = false
+note = "no wafer here: run --target hw on real hardware"

@@ -1,0 +1,24 @@
+(* 9-point stencil routing *)
+define spmv(W H a b c d a' b' c' d') {
+    let beach = rect(0 0 W H 'x 'y)
+    beach : paint(a' [CXR|R])
+    beach : paint(b' [CXL|L])
+    beach : paint(c' [CXU|U])
+    beach : paint(d' [CXD|D])
+    beach : colorpair(a a')
+    beach : colorpair(b b')
+    beach : colorpair(c c')
+    beach : colorpair(d d')
+    beach : paint(a  [L|LXC])
+    beach : paint(b  [R|RXC])
+    beach : paint(c  [D|DXC])
+    beach : paint(d  [U|UXC])
+
+    let shore = union( rect(0   0   W   1)
+                       rect(0   H-1 W   1)
+                       rect(0   1   1   H-2)
+                       rect(W-1 1   1   H-2) )
+    shore : code('bounds_zero [a:a b:b c:c d:d])
+
+    union(beach shore)
+}

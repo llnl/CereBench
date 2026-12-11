@@ -1,0 +1,15 @@
+include "allreduce.paint"
+include "spmv.paint"
+
+let [a b c d hr vr a' b' c' d' hr' vr' bc]  = color()
+
+let stencilmul = spmv(W H a b c d a' b' c' d')
+stencilmul : place(1 0)
+
+let allreduce = allred(W-2 H-2 hr hr' vr vr' bc)
+
+let kernel = rect(2 1 W-2 H-2)
+kernel : code('conjgrad [N:N aa:a bb:b cc:c dd:d hr:hr bc:bc])
+
+let prog = union(stencilmul allreduce kernel)
+prog : name('conjgrad)

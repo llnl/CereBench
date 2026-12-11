@@ -1,0 +1,25 @@
+# kingfisher (sandia), cerebras WSE-3: uses python env Environment/ scripts
+#
+# bars-kingfisher.sh sources technology-kingfisher.sh (zen4 toolchain on
+# PATH, fabric files, SIF path) and activates the python venv made by
+# `make venv` in the same directory. Set CEREBENCH_ENV_DIR if Environment/
+# lives somewhere else. Check `hostname` on the login node and fix the
+# patterns below if they don't match.
+
+name = "kingfisher"
+description = "Kingfisher WSE-3 (Environment/bars-kingfisher.sh)"
+hostnames = ["kingfisher*", "kf*"]
+default_target = "hw"
+enter = "cd \"${{CEREBENCH_ENV_DIR:-$HOME/cerebench_private/Environment}}\" && source bars-kingfisher.sh && bash -c {command}"
+
+[sim]
+# simfabric only exists inside the SDK container here; the Makefiles'
+# SIF and TOOLS_BIND defaults already point at /projects/cerebras
+make_vars = { CONTAINER_BIN = "singularity" }
+
+[hw]
+server = "http://localhost:8080"
+# bundle lifetime used by the hardware sweeps so far
+lifetime = 40000
+# builds for the wafer run the zen4 tools natively, as the sweeps did
+make_vars = { CONTAINER_BIN = "" }

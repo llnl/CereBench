@@ -1,0 +1,41 @@
+(* Allreduce routing *)
+define allred(W H hr hr' vr vr' bc) {
+    let left = rect(0 0 1 H)
+    left : code('src [tx:hr'])
+    left : paint(hr' [C>R])
+
+    let topright = tile()
+    topright : code('src [tx:vr'])
+    topright : paint(vr' [C>D])
+
+    let right = rect(0 0 1 H)
+    right : code('forward [rx:hr' v:vr])
+    right : paint(hr'  [L>C])
+    right : paint(vr   [UXC])
+    right : paint(vr'  [CXD])
+    right : paint(bc   [D>UL|U])
+    right : colorpair(vr vr')
+
+    let botright = tile()
+    botright : code('recolor [rx:vr' tx:bc])
+    botright : paint(vr' [U>C])
+    botright : paint(bc  [C>U])
+
+    let body = rect(0 0 W H)
+    body : paint(hr   [LXC])
+    body : paint(hr'  [CXR])
+    body : paint(bc   [R>CL|L])
+    body : colorpair(hr hr')
+
+    let passthru = rect(0 0 1 H)
+    passthru : paint(hr' [L>R])
+    passthru : paint(bc  [R>L])
+
+    let allred = hstack(
+        place(left 0 1)
+        place(passthru 0 1)
+        place(body 0 1)
+        place(passthru 0 1)
+        vstack(botright right topright)
+    )
+}

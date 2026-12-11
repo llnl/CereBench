@@ -1,0 +1,55 @@
+# memory-burn: every PE streams through its SRAM banks
+# sizes match the smoke tests in legacy/run_experiments.py
+
+name = "memory-burn"
+layer = "micro"
+summary = "every PE streams through its SRAM banks"
+tag = ["W", "H", "L", "ITER"]
+
+[spec]
+work = "each PE does ITER*L*7 SRAM word accesses (5 reads, 2 writes per element), after the same untimed"
+check = "verify.py recomputes the expected per-PE result on the host"
+measures = "per-PE cycles between timer stamps; summary has mean, cv and max over PEs"
+
+[source]
+dir = "memory-burn"
+
+[params]
+W = 8
+H = 8
+L = 64
+ITER = 64
+WARMUP = 8
+
+[sizes.quick]
+W = 8
+H = 8
+L = 64
+ITER = 64
+WARMUP = 8
+
+[sizes.full]
+W = 64
+H = 64
+L = 256
+ITER = 256
+WARMUP = 16
+
+[sizes.full.sim]
+SIM_CYCLES = 2000000
+
+[sizes.full.hw]
+W = 128
+H = 128
+
+[sim]
+build = ["make force-rebuild"]
+steps = ["make test MODE=sim {make_vars}"]
+outputs = ["timings-sim*.csv", "out-sim-bufc.bin", "memory-burn-sim*.log"]
+summary = { file = "timings-sim.csv", key = "duration", values = ["mean_cycles", "cv", "max_cycles"] }
+
+[hw]
+build = ["make force-rebuild"]
+steps = ["make test MODE=wse {make_vars} WSE_JOB={job} WSE_SERVER={server}"]
+outputs = ["timings-wse*.csv", "out-wse-csum.bin", "out_hw/*.bin"]
+summary = { file = "timings-wse.csv", key = "duration", values = ["mean_cycles", "cv", "max_cycles"] }

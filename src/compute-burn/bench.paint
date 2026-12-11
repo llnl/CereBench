@@ -1,0 +1,7 @@
+(* compute-burn: every PE in a W x H region runs the same FP32
+ * saturation kernel. No colors, no communication -- the fabric is
+ * idle and only the compute datapath is stressed. *)
+
+let grid = rect(0 0 W H)
+grid : code('burn [K:K ITER:ITER WARMUP:WARMUP])
+grid : name('grid)

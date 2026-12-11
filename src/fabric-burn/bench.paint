@@ -1,0 +1,56 @@
+(* fabric-burn: every interior PE of a W x H grid exchanges with all
+ * four cardinal neighbours on every iteration via colorpair swap
+ * routing, saturating the fabric links and router ports.
+ *
+ * Layout: a (W+2) x (H+2) beach carries the uniform routing; the
+ * outer ring (shore) runs the moat kernel that absorbs edge traffic
+ * by replying zero; the interior W x H cells run the burn kernel.
+ *
+ * Socket/color pairing (identical to the wave-equation example):
+ *   a/ap: sends RIGHT, receives from LEFT
+ *   b/bp: sends LEFT,  receives from RIGHT
+ *   c/cp: sends UP,    receives from BELOW
+ *   d/dp: sends DOWN,  receives from ABOVE *)
+
+let a  = color()    (* socket a: recv from left *)
+let ap = color()    (* socket a: send right -- paired with a *)
+let b  = color()    (* socket b: recv from right *)
+let bp = color()    (* socket b: send left -- paired with b *)
+let c  = color()    (* socket c: recv from below *)
+let cp = color()    (* socket c: send up -- paired with c *)
+let d  = color()    (* socket d: recv from above *)
+let dp = color()    (* socket d: send down -- paired with d *)
+
+let beach = rect(0 0 W+2 H+2)
+
+(* Outbound routing: PE sends on primed color, X swaps at boundary *)
+beach : paint(ap [CXR|R])     (* socket a send: right, swap a'->a *)
+beach : paint(bp [CXL|L])     (* socket b send: left,  swap b'->b *)
+beach : paint(cp [CXU|U])     (* socket c send: up,    swap c'->c *)
+beach : paint(dp [CXD|D])     (* socket d send: down,  swap d'->d *)
+
+(* Inbound routing: data arrives on unprimed color after swap *)
+beach : paint(a  [L|LXC])     (* socket a recv: from left *)
+beach : paint(b  [R|RXC])     (* socket b recv: from right *)
+beach : paint(c  [D|DXC])     (* socket c recv: from below *)
+beach : paint(d  [U|UXC])     (* socket d recv: from above *)
+
+(* Declare color swap pairs *)
+beach : colorpair(a ap)
+beach : colorpair(b bp)
+beach : colorpair(c cp)
+beach : colorpair(d dp)
+
+(* Shore: boundary ring absorbing edge traffic *)
+let shore = union( rect(0     0     W+2 1)
+                   rect(0     H+1   W+2 1)
+                   rect(0     1     1   H)
+                   rect(W+1   1     1   H) )
+shore : code('moat [a:a b:b c:c d:d])
+
+(* Interior: W x H saturation PEs *)
+let interior = rect(1 1 W H)
+interior : code('burn [a:a b:b c:c d:d W:W H:H NITER:NITER WARMUP:WARMUP])
+interior : name('grid)
+
+union(beach interior shore)

@@ -1,0 +1,28 @@
+hp socket a;
+hp socket b;
+hp socket c;
+hp socket d;
+
+forever dispatch(b) {
+     wavelet() {
+          a[] ← 0;
+     }
+}
+
+forever dispatch(a) {
+     wavelet() {
+          b[] ← 0;
+     }
+}
+
+forever dispatch(d) {
+     wavelet() {
+          c[] ← 0;
+     }
+}
+
+forever dispatch(c) {
+     wavelet() {
+          d[] ← 0;
+     }
+}
